@@ -1,0 +1,199 @@
+.sticky-header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background: #fff;
+  border-bottom: 1px solid #f0f0f0;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+.header-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  gap: 12px;
+}
+
+.brand-delivery {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.brand-name {
+  font-size: 22px;
+  font-weight: 800;
+  color: #1a1a1a;
+  letter-spacing: -0.5px;
+}
+
+.brand-highlight {
+  background: linear-gradient(135deg, #ff6b35, #ff3d00);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.delivery-time-badge {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #ff6b35;
+  background: #fff3f0;
+  padding: 2px 8px;
+  border-radius: 12px;
+  width: fit-content;
+  white-space: nowrap;
+}
+
+.badge-icon {
+  flex-shrink: 0;
+}
+
+.address-selector-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 6px;
+  background: #fafafa;
+  border: 1px solid #f0f0f0;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  flex-shrink: 0;
+}
+
+.address-selector-btn:hover {
+  background: #f5f5f5;
+  border-color: #e0e0e0;
+}
+
+.address-icon-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  color: #ff6b35;
+}
+
+.address-text-block {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.address-type-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #1a1a1a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.address-line-preview {
+  font-size: 10px;
+  color: #888;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 140px;
+}
+
+.address-edit-icon {
+  color: #aaa;
+  margin-left: 4px;
+}
+
+.header-search {
+  padding: 0 16px 12px;
+}
+
+.search-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  background: #f5f5f5;
+  border-radius: 12px;
+  padding: 0 12px;
+  height: 44px;
+  transition: background 0.2s, box-shadow 0.2s;
+}
+
+.search-bar:focus-within {
+  background: #fff;
+  box-shadow: 0 0 0 2px #ff6b3533;
+}
+
+.search-icon {
+  color: #999;
+  flex-shrink: 0;
+}
+
+.search-input {
+  flex: 1;
+  border: none;
+  background: transparent;
+  font-size: 14px;
+  color: #1a1a1a;
+  outline: none;
+  padding: 0 10px;
+  min-width: 0;
+}
+
+.search-input::placeholder {
+  color: #aaa;
+}
+
+.search-clear-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: transparent;
+  border: none;
+  color: #999;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.search-clear-btn:hover {
+  background: #eee;
+  color: #666;
+}
+
+/* Mobile adjustments */
+@media (max-width: 480px) {
+  .brand-name {
+    font-size: 20px;
+  }
+  
+  .delivery-time-badge {
+    font-size: 10px;
+    padding: 1px 6px;
+  }
+  
+  .address-line-preview {
+    max-width: 100px;
+  }
+  
+  .header-search {
+    padding: 0 12px 10px;
+  }
+  
+  .search-bar {
+    height: 40px;
+  }
+}
