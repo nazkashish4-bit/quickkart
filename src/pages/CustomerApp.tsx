@@ -1,11 +1,10 @@
-import { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { categories, products as initialProducts } from '../data/products';
 import { useCart } from '../hooks/useCart';
 import { useAddress } from '../hooks/useAddress';
 import { getOrders, addOrder, getCoupon, setCoupon, clearCoupon } from '../utils/storage';
 import { publishEvent, subscribeToEvents } from '../lib/realtimeStore';
-import Header from '../components/Header';
-import Icons from '../components/Icons';
+import { ShoppingBag, Search, Clock, MapPin, ChevronRight, Plus, Minus, Check, Star, ShieldCheck, ArrowRight, User, LogOut } from 'lucide-react';
 
 export default function CustomerApp({ currentRole, onRoleSwitch }) {
   const {
@@ -35,37 +34,18 @@ export default function CustomerApp({ currentRole, onRoleSwitch }) {
   const [selectedCategory, setSelectedCategory] = useState(categories[0].id);
   const [searchQuery, setSearchQuery] = useState('');
   const [isCartOpen, setIsCartOpen] = useState(false);
-  const [isAddressModalOpen, setIsAddressModalOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState('shop'); // 'shop', 'orders', 'tracking'
-  const [paymentMethod, setPaymentMethod] = useState('UPI');
-  const [couponInput, setCouponInput] = useState('');
-  const [appliedCoupon, setAppliedCouponState] = useState(getCoupon());
-  const [couponError, setCouponError] = useState('');
-  const [currentOrder, setCurrentOrder] = useState(null);
-  const [ordersList, setOrdersList] = useState(getOrders());
-  const [deliveryTip, setDeliveryTip] = useState(20);
+  const [isCheckout, setIsCheckout] = useState(false);
+  const [orderPlaced, setOrderPlaced] = useState(null);
 
-  // Address form state
-  const [addressType, setAddressType] = useState(address?.type || 'Home');
-  const [addressLabel, setAddressLabel] = useState(address?.label || 'Home');
-  const [addressText, setAddressText] = useState(address?.address || '');
-
-  // Listen for real-time inventory updates from Admin
   useEffect(() => {
     const unsub = subscribeToEvents((event, payload) => {
       if (event === 'inventory_update' || event === 'catalog_update') {
         const saved = localStorage.getItem('qk_products');
         if (saved) setProductsList(JSON.parse(saved));
       }
-      if (event === 'order_status_update') {
-        setOrdersList(getOrders());
-        if (currentOrder && currentOrder.id === payload.orderId) {
-          setCurrentOrder(prev => prev ? { ...prev, status: payload.status } : null);
-        }
-      }
     });
     return unsub;
-  }, [currentOrder]);
+  }, []);
 
   const displayedProducts = useMemo(() => {
     if (searchQuery.trim()) {
@@ -77,489 +57,351 @@ export default function CustomerApp({ currentRole, onRoleSwitch }) {
 
   const deliveryFee = subtotal >= 199 || subtotal === 0 ? 0 : 25;
   const handlingFee = subtotal > 0 ? 5 : 0;
-  const discountAmount = appliedCoupon ? Math.round(subtotal * 0.15) : 0;
-  const finalTotal = Math.max(0, subtotal + deliveryFee + handlingFee + deliveryTip - discountAmount);
-
-  const handleApplyCoupon = () => {
-    setCouponError('');
-    if (couponInput.trim().toUpperCase() === 'SAVE50' || couponInput.trim().toUpperCase() === 'QUICK50') {
-      const couponObj = { code: 'SAVE50', discountPercent: 15 };
-      setCoupon(couponObj);
-      setAppliedCouponState(couponObj);
-      setCouponInput('');
-    } else {
-      setCouponError('Invalid coupon code. Try SAVE50');
-    }
-  };
-
-  const handleRemoveCoupon = () => {
-    clearCoupon();
-    setAppliedCouponState(null);
-  };
-
-  const handleSaveAddress = (e) => {
-    e.preventDefault();
-    if (!addressText.trim()) return;
-    const newAddr = { type: addressType, label: addressLabel || addressType, address: addressText };
-    updateAddress(newAddr);
-    setIsAddressModalOpen(false);
-  };
+  const grandTotal = subtotal + deliveryFee + handlingFee;
 
   const handlePlaceOrder = () => {
-    const handOverPin = Math.floor(1000 + Math.random() * 9000).toString();
     const newOrder = {
-      id: 'QK' + Math.floor(100000 + Math.random() * 900000),
-      date: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }),
-      items: [...cart],
-      itemCount,
-      total: finalTotal,
-      address: address?.address || '123 Main Street, Bangalore',
-      paymentMethod,
-      status: 'Store Packing',
-      handOverPin,
-      rider: { name: 'Rahul Kumar', phone: '+91 98765 43210', rating: '4.8', vehicle: 'EV Scooter - KA01AB1234' }
+      id: 'QK-' + Math.floor(1000 + Math.random() * 9000),
+      customerName: address?.label || 'Rahul Sharma',
+      address: address?.address || 'MG Road, Bangalore',
+      items: cart.map(i => ({ name: i.name, quantity: i.quantity, price: i.price })),
+      total: grandTotal,
+      status: 'placed',
+      paymentMode: 'UPI / Online',
+      timestamp: Date.now(),
+      handoverPin: Math.floor(1000 + Math.random() * 9000).toString()
     };
     addOrder(newOrder);
-    setOrdersList(getOrders());
-    setCurrentOrder(newOrder);
+    setOrderPlaced(newOrder);
     clearCart();
-    setIsCartOpen(false);
-    setActiveTab('tracking');
-    publishEvent('new_order', newOrder);
   };
 
   return (
-    <div style={{ minHeight: '100vh', background: '#F4F6FB', paddingBottom: '90px' }}>
-      {/* Role switcher bar */}
-      <div style={{ background: '#1C1C1C', color: '#fff', padding: '6px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px', fontWeight: '700' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <span style={{ background: '#F8CB46', color: '#1C1C1C', padding: '2px 6px', borderRadius: '4px', fontSize: '10px' }}>BLINKIT V2</span>
-          <span>Hyperlocal 10-Min Delivery</span>
-        </div>
-        <div style={{ display: 'flex', gap: '8px' }}>
-          <button onClick={() => onRoleSwitch('customer')} style={{ background: currentRole === 'customer' ? '#0C831F' : 'transparent', color: '#fff', border: 'none', padding: '3px 8px', borderRadius: '4px', cursor: 'pointer' }}>Customer</button>
-          <button onClick={() => onRoleSwitch('rider')} style={{ background: currentRole === 'rider' ? '#0C831F' : 'transparent', color: '#fff', border: 'none', padding: '3px 8px', borderRadius: '4px', cursor: 'pointer' }}>Rider</button>
-          <button onClick={() => onRoleSwitch('admin')} style={{ background: currentRole === 'admin' ? '#0C831F' : 'transparent', color: '#fff', border: 'none', padding: '3px 8px', borderRadius: '4px', cursor: 'pointer' }}>Admin</button>
-        </div>
-      </div>
-
-      <Header
-        address={address}
-        onAddressClick={() => setIsAddressModalOpen(true)}
-        searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
-        onCartClick={() => setIsCartOpen(true)}
-        cartCount={itemCount}
-      />
-
-      {/* Navigation Tabs (Shop / Orders / Tracking) */}
-      <div style={{ display: 'flex', background: '#fff', borderBottom: '1px solid #eee', padding: '0 16px' }}>
-        <button
-          onClick={() => setActiveTab('shop')}
-          style={{ flex: 1, padding: '12px', background: 'none', border: 'none', borderBottom: activeTab === 'shop' ? '3px solid #0C831F' : '3px solid transparent', fontWeight: activeTab === 'shop' ? '8px' : '6px', color: activeTab === 'shop' ? '#0C831F' : '#666', cursor: 'pointer', fontSize: '14px' }}
-        >
-          🛍️ Quick Store
-        </button>
-        <button
-          onClick={() => setActiveTab('orders')}
-          style={{ flex: 1, padding: '12px', background: 'none', border: 'none', borderBottom: activeTab === 'orders' ? '3px solid #0C831F' : '3px solid transparent', fontWeight: activeTab === 'orders' ? '8px' : '6px', color: activeTab === 'orders' ? '#0C831F' : '#666', cursor: 'pointer', fontSize: '14px' }}
-        >
-          📦 My Orders ({ordersList.length})
-        </button>
-        {currentOrder && (
-          <button
-            onClick={() => setActiveTab('tracking')}
-            style={{ flex: 1, padding: '12px', background: 'none', border: 'none', borderBottom: activeTab === 'tracking' ? '3px solid #0C831F' : '3px solid transparent', fontWeight: '800', color: '#0C831F', cursor: 'pointer', fontSize: '14px' }}
-          >
-            ⚡ Live Track
-          </button>
-        )}
-      </div>
-
-      {activeTab === 'shop' && (
-        <div>
-          {/* Promo Banner */}
-          <div style={{ margin: '16px', background: 'linear-gradient(135deg, #F8CB46 0%, #ffbb00 100%)', borderRadius: '16px', padding: '16px 20px', color: '#1C1C1C', display: 'flex', justifyContent: 'space-between', alignItems: 'center', boxShadow: '0 4px 12px rgba(248, 203, 70, 0.3)' }}>
-            <div>
-              <div style={{ fontSize: '11px', fontWeight: '800', textTransform: 'uppercase', background: '#1C1C1C', color: '#F8CB46', display: 'inline-block', padding: '2px 8px', borderRadius: '4px', marginBottom: '6px' }}>Mega Savings</div>
-              <div style={{ fontSize: '18px', fontWeight: '900', lineHeight: '1.2' }}>Get 15% OFF on groceries</div>
-              <div style={{ fontSize: '12px', fontWeight: '600', marginTop: '4px', opacity: 0.85 }}>Use code <span style={{ background: '#fff', padding: '1px 4px', borderRadius: '4px', fontWeight: '850' }}>SAVE50</span> at checkout</div>
+    <div className="min-h-screen bg-[#F4F6FB] flex flex-col font-sans select-none">
+      {/* 1. Blinkit Sticky Top Header */}
+      <header className="bg-white border-b border-gray-200 sticky top-0 z-30 shadow-xs">
+        <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-4">
+          <div className="flex items-center space-x-4">
+            <div className="text-2xl font-black text-[#F4F6FB] bg-[#F8CB46] px-3 py-1 rounded-xl shadow-xs tracking-tighter flex items-center gap-1">
+              <span className="text-[#1C1C1C]">blink</span>
+              <span className="bg-[#0C831F] text-white px-1.5 py-0.5 rounded-md text-lg">it</span>
             </div>
-            <div style={{ fontSize: '42px' }}>🛒</div>
-          </div>
-
-          {/* Split Layout: Subcategory rail + Product Grid */}
-          <div style={{ display: 'flex', minHeight: '60vh' }}>
-            {/* Left Category Rail */}
-            <div style={{ width: '100px', background: '#fff', borderRight: '1px solid #eee', paddingBottom: '40px', flexShrink: 0 }}>
-              {categories.map(cat => (
-                <button
-                  key={cat.id}
-                  onClick={() => { setSelectedCategory(cat.id); setSearchQuery(''); }}
-                  style={{
-                    width: '1005',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    padding: '12px 4px',
-                    background: selectedCategory === cat.id ? '#f0fdf4' : 'transparent',
-                    border: 'none',
-                    borderLeft: selectedCategory === cat.id ? '4px solid #0C831F' : '4px solid transparent',
-                    cursor: 'pointer',
-                    textAlign: 'center',
-                    gap: '4px'
-                  }}
-                >
-                  <span style={{ fontSize: '24px' }}>{cat.icon}</span>
-                  <span style={{ fontSize: '11px', fontWeight: selectedCategory === cat.id ? '800' : '600', color: selectedCategory === cat.id ? '#0C831F' : '#444', lineHeight: '1.2' }}>{cat.name}</span>
-                </button>
-              ))}
-            </div>
-
-            {/* Right Product Grid */}
-            <div style={{ flex: 1, padding: '16px' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '12px' }}>
-                {displayedProducts.map(product => {
-                  const qty = getQuantity(product.id);
-                  const isOutOfStock = product.inStock === false;
-
-                  return (
-                    <div key={product.id} style={{ background: '#fff', borderRadius: '14px', border: '1px solid #eee', overflow: 'hidden', display: 'flex', flexDirection: 'column', position: 'relative', opacity: isOutOfStock ? 0.6 : 1 }}>
-                      {product.discount > 0 && !isOutOfStock && (
-                        <span style={{ position: 'absolute', top: '8px', left: '8px', background: '#0C831F', color: '#fff', fontSize: '9.5px', fontWeight: '800', padding: '2px 6px', borderRadius: '4px', zIndex: 2 }}>{product.discount}% OFF</span>
-                      )}
-                      <div style={{ height: '110px', background: '#f8f9fa', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '42px', position: 'relative' }}>
-                        {categories.find(c => c.id === product.category)?.icon || '📦'}
-                        {isOutOfStock && (
-                          <div style={{ position: 'absolute', inset: 0, background: 'rgba(255,255,255,0.85)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: '800', color: '#dc2626', fontSize: '12px', textAlign: 'center', padding: '4px' }}>
-                            OUT OF STOCK
-                          </div>
-                        )}
-                      </div>
-
-                      <div style={{ padding: '10px', flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-                        <div>
-                          <div style={{ fontSize: '13px', fontWeight: '750', color: '#1C1C1C', lineHeight: '1.25', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{product.name}</div>
-                          <div style={{ fontSize: '11px', color: '#777', marginTop: '2px' }}>{product.unit}</div>
-                        </div>
-
-                        <div style={{ marginTop: '8px' }}>
-                          <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
-                            <span style={{ fontSize: '14px', fontWeight: '900', color: '#1C1C1C' }}>₹{product.price}</span>
-                            {product.mrp > product.price && <span style={{ fontSize: '11px', color: '#888', textDecoration: 'line-through' }}>₹{product.mrp}</span>}
-                          </div>
-
-                          <div style={{ marginTop: '8px' }}>
-                            {isOutOfStock ? (
-                              <button disabled style={{ width: '100%', padding: '6px', background: '#e5e7eb', color: '#9ca3af', border: 'none', borderRadius: '8px', fontWeight: '800', fontSize: '12px' }}>SOLD OUT</button>
-                            ) : qty === 0 ? (
-                              <button
-                                onClick={() => addToCart(product)}
-                                style={{ width: '100%', padding: '6px', background: '#fff', border: '1px solid #0C831F', color: '#0C831F', borderRadius: '8px', fontWeight: '800', fontSize: '12px', cursor: 'pointer', transition: 'all 0.1s' }}
-                              >
-                                ADD
-                              </button>
-                            ) : (
-                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: '#0C831F', color: '#fff', borderRadius: '8px', padding: '3px 8px' }}>
-                                <button onClick={() => decrementQuantity(product.id)} style={{ background: 'none', border: 'none', color: '#fff', fontWeight: '900', fontSize: '16px', cursor: 'pointer' }}>-</button>
-                                <span style={{ fontWeight: '900', fontSize: '13px' }}>{qty}</span>
-                                <button onClick={() => incrementQuantity(product.id)} style={{ background: 'none', border: 'none', color: '#fff', fontWeight: '900', fontSize: '16px', cursor: 'pointer' }}>+</button>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
+            <div className="hidden md:block border-l pl-4 border-gray-200">
+              <div className="flex items-center gap-1 font-bold text-xs text-[#1C1C1C]">
+                <Clock size={14} className="text-[#0C831F]" />
+                <span>10 MINUTES DELIVERY</span>
+              </div>
+              <div className="flex items-center text-xs text-gray-500 font-medium truncate max-w-xs">
+                <MapPin size={12} className="mr-1 text-gray-400" />
+                <span>Home - Royale Residency, MG Road</span>
               </div>
             </div>
           </div>
-        </div>
-      )}
 
-      {activeTab === 'orders' && (
-        <div style={{ padding: '16px', maxWidth: '600px', margin: '0 auto' }}>
-          <h2 style={{ fontSize: '18px', fontWeight: '900', marginBottom: '16px' }}>Order History</h2>
-          {ordersList.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '40px', background: '#fff', borderRadius: '16px' }}>
-              <div style={{ fontSize: '48px', marginBottom: '12px' }}>📦</div>
-              <div style={{ fontWeight: '800', fontSize: '16px' }}>No orders placed yet</div>
-              <div style={{ color: '#666', fontSize: '13px', marginTop: '4px' }}>Shop groceries and get them delivered in 10 minutes!</div>
-            </div>
-          ) : (
-            ordersList.map(ord => (
-              <div key={ord.id} style={{ background: '#fff', borderRadius: '14px', padding: '16px', marginBottom: '14px', border: '1px solid #eee' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                  <span style={{ fontWeight: '900', fontSize: '14px' }}>#{ord.id}</span>
-                  <span style={{ fontSize: '12px', background: ord.status === 'Delivered' ? '#dcfce7' : '#fef3c7', color: ord.status === 'Delivered' ? '#166534' : '#b45309', padding: '3px 8px', borderRadius: '6px', fontWeight: '800' }}>{ord.status}</span>
-                </div>
-                <div style={{ fontSize: '12px', color: '#666', marginBottom: '8px' }}>{ord.date} • {ord.itemCount} items • ₹{ord.total}</div>
-                <div style={{ fontSize: '13px', color: '#444', background: '#f8f9fa', padding: '8px', borderRadius: '8px', marginBottom: '12px' }}>
-                  <b>Deliver to:</b> {ord.address}
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: '12px', fontWeight: '700', color: '#0C831F' }}>Handover PIN: {ord.handOverPin || '4821'}</span>
-                  <button
-                    onClick={() => { setCurrentOrder(ord); setActiveTab('tracking'); }}
-                    style={{ background: '#0C831F', color: '#fff', border: 'none', padding: '6px 12px', borderRadius: '8px', fontWeight: '800', fontSize: '12px', cursor: 'pointer' }}
-                  >
-                    Live Track →
-                  </button>
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-      )}
-
-      {activeTab === 'tracking' && currentOrder && (
-        <div style={{ padding: '16px', maxWidth: '600px', margin: '0 auto' }}>
-          <div style={{ background: '#fff', borderRadius: '16px', padding: '20px', border: '1px solid #eee', marginBottom: '16px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-              <div>
-                <span style={{ fontSize: '12px', color: '#666', fontWeight: '700' }}>Live Tracking</span>
-                <h3 style={{ fontSize: '18px', fontWeight: '900', margin: '2px 0 0 0' }}>Order #{currentOrder.id}</h3>
-              </div>
-              <div style={{ background: '#dcfce7', color: '#0C831F', padding: '6px 12px', borderRadius: '8px', fontWeight: '900', fontSize: '13px' }}>
-                ⚡ Arriving in 10 mins
-              </div>
-            </div>
-
-            {/* Stepper */}
-            <div style={{ margin: '20px 0', borderLeft: '2px solid #0C831F', paddingLeft: '16px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <div>
-                <div style={{ fontWeight: '900', fontSize: '14px', color: '#0C831F' }}>✓ Order Placed & Confirmed</div>
-                <div style={{ fontSize: '12px', color: '#666' }}>We have received your payment via {currentOrder.paymentMethod}</div>
-              </div>
-              <div>
-                <div style={{ fontWeight: '900', fontSize: '14px', color: currentOrder.status === 'Store Packing' || currentOrder.status === 'Out for Delivery' || currentOrder.status === 'Delivered' ? '#0C831F' : '#999' }}>
-                  {currentOrder.status === 'Store Packing' ? '📦 Store Packing in Progress...' : '✓ Store Packing Completed'}
-                </div>
-              </div>
-              <div>
-                <div style={{ fontWeight: '900', fontSize: '14px', color: currentOrder.status === 'Out for Delivery' || currentOrder.status === 'Delivered' ? '#0C831F' : '#999' }}>
-                  {currentOrder.status === 'Out for Delivery' ? '🛵 Rider Out for Delivery' : 'Rider Assigned & Dispatched'}
-                </div>
-              </div>
-            </div>
-
-            {/* Rider Card */}
-            {currentOrder.rider && (
-              <div style={{ background: '#f8f9fa', padding: '14px', borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '16px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <div style={{ width: '40px', height: '40px', background: '#0C831F', color: '#fff', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: '900' }}>🛵</div>
-                  <div>
-                    <div style={{ fontWeight: '900', fontSize: '14px' }}>{currentOrder.rider.name}</div>
-                    <div style={{ fontSize: '12px', color: '#666' }}>{currentOrder.rider.vehicle} • ★ {currentOrder.rider.rating}</div>
-                  </div>
-                </div>
-                <a href={`tel:${currentOrder.rider.phone}`} style={{ background: '#0C831F', color: '#fff', padding: '8px 12px', borderRadius: '8px', textDecoration: 'none', fontWeight: '800', fontSize: '13px' }}>Call Rider</a>
-              </div>
-            )}
-
-            {/* Handover PIN */}
-            <div style={{ marginTop: '16px', background: '#fef3c7', padding: '14px', borderRadius: '12px', textAlign: 'center' }}>
-              <div style={{ fontSize: '12px', color: '#92400e', fontWeight: '700' }}>Secure Delivery Handover PIN</div>
-              <div style={{ fontSize: '28px', fontWeight: '900', color: '#b45309', letterSpacing: '4px', margin: '4px 0' }}>{currentOrder.handOverPin}</div>
-              <div style={{ fontSize: '11px', color: '#78350f' }}>Share this 4-digit PIN with the delivery partner upon arrival</div>
-            </div>
+          {/* Search Bar */}
+          <div className="flex-1 max-w-xl relative">
+            <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-gray-400">
+              <Search size={18} />
+            </span>
+            <input
+              type="text"
+              placeholder="Search 'milk', 'bread', 'chips'..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-10 pr-4 py-2.5 bg-[#F4F6FB] border border-gray-200 rounded-xl text-sm font-medium focus:outline-none focus:bg-white focus:border-[#0C831F] transition-all"
+            />
           </div>
-        </div>
-      )}
 
-      {/* Floating Bottom Cart Bar */}
-      {itemCount > 0 && !isCartOpen && (
-        <div
-          onClick={() => setIsCartOpen(true)}
-          style={{ position: 'fixed', bottom: '16px', left: '16px', right: '16px', background: '#0C831F', color: '#fff', padding: '14px 20px', borderRadius: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', boxShadow: '0 6px 20px rgba(12, 131, 31, 0.4)', cursor: 'pointer', zIndex: 1000 }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <div style={{ background: 'rgba(255,255,255,0.2)', padding: '6px 10px', borderRadius: '8px', fontWeight: '900', fontSize: '14px' }}>{itemCount} ITEMS</div>
-            <div style={{ fontSize: '15px', fontWeight: '900' }}>₹{finalTotal}</div>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: '900', fontSize: '14px' }}>
-            <span>View Cart</span>
-            <span>→</span>
-          </div>
-        </div>
-      )}
-
-      {/* Slide-Up Cart Drawer */}
-      {isCartOpen && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 2000, display: 'flex', justifyContent: 'flex-end', flexDirection: 'column' }} onClick={() => setIsCartOpen(false)}>
-          <div style={{ background: '#fff', borderTopLeftRadius: '24px', borderTopRightRadius: '24px', maxHeight: '85vh', overflowY: 'auto', padding: '20px' }} onClick={e => e.stopPropagation()}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-              <div>
-                <h3 style={{ fontSize: '18px', fontWeight: '900', margin: 0 }}>My Cart</h3>
-                <div style={{ fontSize: '12px', color: '#0C831F', fontWeight: '800', marginTop: '2px' }}>⚡ Delivery in 10 minutes</div>
-              </div>
-              <button onClick={() => setIsCartOpen(false)} style={{ background: '#eee', border: 'none', width: '32px', height: '32px', borderRadius: '50%', fontWeight: '900', cursor: 'pointer' }}>✕</button>
-            </div>
-
-            {/* Free Delivery Progress */}
-            <div style={{ background: '#f0fdf4', padding: '12px', borderRadius: '12px', marginBottom: '16px' }}>
-              <div style={{ fontSize: '12px', fontWeight: '800', color: '#0C831F', marginBottom: '6px' }}>
-                {subtotal >= 199 ? '🎉 Free delivery unlocked!' : `Add ₹${199 - subtotal} more for FREE delivery`}
-              </div>
-              <div style={{ width: '100%', height: '6px', background: '#dcfce7', borderRadius: '3px', overflow: 'hidden' }}>
-                <div style={{ width: `${Math.min(100, (subtotal / 199) * 100)}%`, height: '100%', background: '#0C831F', borderRadius: '3px' }}></div>
-              </div>
-            </div>
-
-            {/* Cart Items */}
-            <div style={{ marginBottom: '16px' }}>
-              {cart.map(item => (
-                <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: '1px solid #f0f0f0' }}>
-                  <div>
-                    <div style={{ fontSize: '13px', fontWeight: '800', color: '#1C1C1C' }}>{item.name}</div>
-                    <div style={{ fontSize: '11px', color: '#777' }}>{item.unit} • ₹{item.price}</div>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <span style={{ fontWeight: '900', fontSize: '14px' }}>₹{item.price * item.quantity}</span>
-                    <div style={{ display: 'flex', alignItems: 'center', background: '#0C831F', color: '#fff', borderRadius: '6px', padding: '2px 6px' }}>
-                      <button onClick={() => decrementQuantity(item.id)} style={{ background: 'none', border: 'none', color: '#fff', fontWeight: '900', cursor: 'pointer' }}>-</button>
-                      <span style={{ fontWeight: '900', padding: '0 6px', fontSize: '12px' }}>{item.quantity}</span>
-                      <button onClick={() => incrementQuantity(item.id)} style={{ background: 'none', border: 'none', color: '#fff', fontWeight: '900', cursor: 'pointer' }}>+</button>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Coupon Box */}
-            <div style={{ marginBottom: '16px' }}>
-              <div style={{ fontSize: '13px', fontWeight: '800', marginBottom: '8px' }}>Apply Coupon</div>
-              {appliedCoupon ? (
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#f0fdf4', padding: '10px 14px', borderRadius: '10px', border: '1px solid #bbf7d0' }}>
-                  <div style={{ fontSize: '13px', fontWeight: '800', color: '#0C831F' }}>✓ Coupon {appliedCoupon.code} applied (15% OFF)</div>
-                  <button onClick={handleRemoveCoupon} style={{ background: 'none', border: 'none', color: '#dc2626', fontWeight: '800', fontSize: '12px', cursor: 'pointer' }}>Remove</button>
-                </div>
-              ) : (
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <input
-                    type="text"
-                    placeholder="Try SAVE50"
-                    value={couponInput}
-                    onChange={e => setCouponInput(e.target.value)}
-                    style={{ flex: 1, padding: '10px', borderRadius: '8px', border: '1px solid #ddd', fontSize: '13px', outline: 'none' }}
-                  />
-                  <button onClick={handleApplyCoupon} style={{ background: '#1C1C1C', color: '#fff', border: 'none', padding: '0 16px', borderRadius: '8px', fontWeight: '800', fontSize: '13px', cursor: 'pointer' }}>Apply</button>
-                </div>
-              )}
-              {couponError && <div style={{ color: '#dc2626', fontSize: '12px', marginTop: '4px' }}>{couponError}</div>}
-            </div>
-
-            {/* Delivery Tip */}
-            <div style={{ marginBottom: '16px' }}>
-              <div style={{ fontSize: '13px', fontWeight: '850', marginBottom: '8px' }}>Tip your Delivery Partner</div>
-              <div style={{ display: 'flex', gap: '8px' }}>
-                {[10, 20, 30, 50].map(tip => (
-                  <button
-                    key={tip}
-                    onClick={() => setDeliveryTip(tip)}
-                    style={{ flex: 1, padding: '8px', borderRadius: '8px', border: deliveryTip === tip ? '2px solid #0C831F' : '1px solid #ddd', background: deliveryTip === tip ? '#f0fdf4' : '#fff', fontWeight: '900', color: deliveryTip === tip ? '#0C831F' : '#333', cursor: 'pointer' }}
-                  >
-                    ₹{tip}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Bill Breakdown */}
-            <div style={{ background: '#f8f9fa', padding: '14px', borderRadius: '12px', marginBottom: '16px', fontSize: '13px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
-                <span style={{ color: '#666' }}>Item Total</span>
-                <span style={{ fontWeight: '800' }}>₹{subtotal}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
-                <span style={{ color: '#666' }}>Handling Charge</span>
-                <span style={{ fontWeight: '800' }}>₹{handlingFee}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
-                <span style={{ color: '#666' }}>Delivery Fee</span>
-                <span style={{ fontWeight: '800' }}>{deliveryFee === 0 ? <span style={{ color: '#0C831F' }}>FREE</span> : `₹${deliveryFee}`}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
-                <span style={{ color: '#666' }}>Delivery Tip</span>
-                <span style={{ fontWeight: '800' }}>₹{deliveryTip}</span>
-              </div>
-              {appliedCoupon && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px', color: '#0C831F' }}>
-                  <span>Discount (15% OFF)</span>
-                  <span style={{ fontWeight: '800' }}>-₹{discountAmount}</span>
-                </div>
-              )}
-              <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid #ddd', paddingTop: '8px', marginTop: '8px', fontWeight: '900', fontSize: '15px' }}>
-                <span>Grand Total</span>
-                <span>₹{finalTotal}</span>
-              </div>
-            </div>
-
-            {/* Payment Method */}
-            <div style={{ marginBottom: '16px' }}>
-              <div style={{ fontSize: '13px', fontWeight: '850', marginBottom: '8px' }}>Payment Mode</div>
-              <div style={{ display: 'flex', gap: '10px' }}>
-                <button
-                  onClick={() => setPaymentMethod('UPI')}
-                  style={{ flex: 1, padding: '10px', borderRadius: '10px', border: paymentMethod === 'UPI' ? '2px solid #0C831F' : '1px solid #ddd', background: paymentMethod === 'UPI' ? '#f0fdf4' : '#fff', fontWeight: '900', cursor: 'pointer' }}
-                >
-                  ⚡ UPI / Online
-                </button>
-                <button
-                  onClick={() => setPaymentMethod('COD')}
-                  style={{ flex: 1, padding: '10px', borderRadius: '10px', border: paymentMethod === 'COD' ? '2px solid #0C831F' : '1px solid #ddd', background: paymentMethod === 'COD' ? '#f0fdf4' : '#fff', fontWeight: '900', cursor: 'pointer' }}
-                >
-                  💵 Cash on Delivery
-                </button>
-              </div>
-            </div>
-
-            {/* Place Order Button */}
+          <div className="flex items-center gap-3">
             <button
-              onClick={handlePlaceOrder}
-              style={{ width: '1005', background: '#0C831F', color: '#fff', border: 'none', padding: '14px', borderRadius: '14px', fontWeight: '900', fontSize: '16px', cursor: 'pointer', boxShadow: '0 4px 12px rgba(12, 131, 31, 0.4)' }}
+              onClick={() => onRoleSwitch('rider')}
+              className="hidden lg:flex items-center gap-1.5 text-xs font-bold text-gray-700 bg-gray-100 px-3 py-2 rounded-xl hover:bg-gray-200"
             >
-              Place Order • ₹{finalTotal}
+              Switch to Rider
+            </button>
+            <button
+              onClick={() => onRoleSwitch('admin')}
+              className="hidden lg:flex items-center gap-1.5 text-xs font-bold text-white bg-[#1C1C1C] px-3 py-2 rounded-xl hover:bg-gray-800"
+            >
+              Admin Portal
+            </button>
+            <button
+              onClick={() => onRoleSwitch(null)}
+              className="p-2 text-gray-600 hover:text-red-600 rounded-xl bg-gray-100 hover:bg-red-50 transition-colors"
+              title="Logout"
+            >
+              <LogOut size={18} />
             </button>
           </div>
         </div>
+      </header>
+
+      {/* Main Body: Blinkit Split Layout */}
+      <div className="flex-1 max-w-7xl mx-auto w-full grid grid-cols-1 md:grid-cols-12 gap-4 p-4">
+        {/* Left Sticky Category Rail */}
+        <aside className="md:col-span-3 lg:col-span-2 hidden md:block">
+          <div className="bg-white rounded-2xl p-3 shadow-xs border border-gray-100 sticky top-20 space-y-1.5 max-h-[calc(100vh-100px)] overflow-y-auto">
+            <h2 className="text-xs font-black uppercase text-gray-400 px-2 pb-2">Categories</h2>
+            {categories.map(cat => (
+              <button
+                key={cat.id}
+                onClick={() => { setSelectedCategory(cat.id); setSearchQuery(''); }}
+                className={`w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl font-bold text-xs transition-all text-left ${
+                  selectedCategory === cat.id && !searchQuery
+                    ? 'bg-[#0C831F]/10 text-[#0C831F] border-l-4 border-[#0C831F]'
+                    : 'text-gray-600 hover:bg-gray-50 hover:text-[#1C1C1C]'
+                }`}
+              >
+                <span className="text-lg">{cat.icon}</span>
+                <span className="truncate">{cat.name}</span>
+              </button>
+            ))}
+          </div>
+        </aside>
+
+        {/* Mobile Category Bar */}
+        <div className="md:hidden flex overflow-x-auto gap-2 pb-2 scrollbar-none">
+          {categories.map(cat => (
+            <button
+              key={cat.id}
+              onClick={() => { setSelectedCategory(cat.id); setSearchQuery(''); }}
+              className={`flex-shrink-0 px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 ${
+                selectedCategory === cat.id && !searchQuery
+                  ? 'bg-[#0C831F] text-white shadow-xs'
+                  : 'bg-white text-gray-700 border border-gray-200'
+              }`}
+            >
+              <span>{cat.icon}</span>
+              <span>{cat.name}</span>
+            </button>
+          ))}
+        </div>
+
+        {/* Right Product Grid */}
+        <main className="md:col-span-9 lg:col-span-10">
+          <div className="bg-white rounded-2xl p-4 shadow-xs border border-gray-100 mb-4 bg-gradient-to-r from-[#F8CB46]/20 to-[#0C831F]/10 flex items-center justify-between">
+            <div>
+              <h1 className="text-lg font-black text-[#1C1C1C]">Superfast Delivery in 10 Minutes ⚡</h1>
+              <p className="text-xs text-gray-600 font-medium">Fresh groceries, dairy, snacks & household essentials delivered instantly.</p>
+            </div>
+            <div className="hidden sm:block text-right">
+              <span className="text-xs font-bold bg-[#0C831F] text-white px-2.5 py-1 rounded-full">100% Safe & Hygienic</span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+            {displayedProducts.map(product => {
+              const qty = getQuantity(product.id);
+              const isOut = !product.inStock || product.stock === 0;
+
+              return (
+                <div key={product.id} className="bg-white rounded-2xl border border-gray-200/80 p-3 flex flex-col justify-between hover:shadow-md transition-all group relative">
+                  {/* Discount / Out of stock badge */}
+                  <div className="absolute top-2 left-2 z-10 flex flex-col gap-1">
+                    {product.discount && (
+                      <span className="bg-[#0C831F] text-white text-[10px] font-black px-2 py-0.5 rounded-md shadow-xs">
+                        {product.discount}% OFF
+                      </span>
+                    )}
+                    {isOut && (
+                      <span className="bg-gray-900 text-white text-[10px] font-bold px-2 py-0.5 rounded-md">
+                        Out of Stock
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Product Image */}
+                  <div className="w-full h-32 relative mb-2 bg-gray-50 rounded-xl overflow-hidden flex items-center justify-center">
+                    <img
+                      src={product.image ? `https://picsum.photos/seed/${product.id}/300/200` : 'https://picsum.photos/seed/placeholder/300/200'}
+                      alt={product.name}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    />
+                  </div>
+
+                  {/* Time Badge */}
+                  <div className="flex items-center gap-1 text-[10px] font-bold text-gray-500 bg-gray-100 w-fit px-1.5 py-0.5 rounded mb-1">
+                    <Clock size={10} className="text-[#0C831F]" />
+                    <span>10 MINS</span>
+                  </div>
+
+                  {/* Name & Unit */}
+                  <div className="mb-2">
+                    <h3 className="text-xs font-bold text-[#1C1C1C] line-clamp-2 leading-tight mb-0.5">{product.name}</h3>
+                    <p className="text-[11px] text-gray-500 font-medium">{product.unit || '1 pc'}</p>
+                  </div>
+
+                  {/* Price and Morphing Add Button */}
+                  <div className="flex items-center justify-between mt-auto pt-2 border-t border-gray-100">
+                    <div>
+                      <div className="text-xs font-black text-[#1C1C1C]">₹{product.price}</div>
+                      {product.mrp && product.mrp > product.price && (
+                        <div className="text-[10px] text-gray-400 line-through">₹{product.mrp}</div>
+                      )}
+                    </div>
+
+                    {isOut ? (
+                      <button disabled className="bg-gray-100 text-gray-400 text-xs font-bold px-3 py-1.5 rounded-xl cursor-not-allowed">
+                        Sold Out
+                      </button>
+                    ) : qty === 0 ? (
+                      <button
+                        onClick={() => addToCart(product.id)}
+                        className="bg-white border-2 border-[#0C831F] text-[#0C831F] hover:bg-[#0C831F] hover:text-white px-4 py-1.5 rounded-xl text-xs font-black transition-all shadow-xs"
+                      >
+                        ADD
+                      </button>
+                    ) : (
+                      <div className="flex items-center bg-[#0C831F] text-white rounded-xl px-2 py-1 shadow-xs">
+                        <button
+                          onClick={() => decrementQuantity(product.id)}
+                          className="w-5 h-5 flex items-center justify-center font-bold hover:bg-[#0a6e19] rounded"
+                        >
+                          -
+                        </button>
+                        <span className="mx-2 text-xs font-black">{qty}</span>
+                        <button
+                          onClick={() => incrementQuantity(product.id)}
+                          className="w-5 h-5 flex items-center justify-center font-bold hover:bg-[#0a6e19] rounded"
+                        >
+                          +
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </main>
+      </div>
+
+      {/* Sticky Floating Cart Bar */}
+      {itemCount > 0 && (
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 bg-[#0C831F] text-white px-6 py-3.5 rounded-2xl shadow-xl shadow-green-900/20 flex items-center justify-between max-w-md w-full z-40 animate-bounce-short">
+          <div className="flex items-center gap-3">
+            <div className="bg-white/20 p-2 rounded-xl">
+              <ShoppingBag size={20} />
+            </div>
+            <div>
+              <div className="text-xs font-bold opacity-90">{itemCount} items • ₹{subtotal}</div>
+              <div className="text-sm font-black">Extra taxes included</div>
+            </div>
+          </div>
+          <button
+            onClick={() => setIsCartOpen(true)}
+            className="bg-white text-[#0C831F] px-5 py-2.5 rounded-xl font-black text-xs hover:bg-gray-100 transition-all flex items-center gap-1 shadow-sm"
+          >
+            <span>View Cart</span>
+            <ChevronRight size={16} />
+          </button>
+        </div>
       )}
 
-      {/* Address Edit Modal */}
-      {isAddressModalOpen && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 3000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }} onClick={() => setIsAddressModalOpen(false)}>
-          <div style={{ background: '#fff', borderRadius: '20px', width: '100%', maxWidth: '400px', padding: '24px' }} onClick={e => e.stopPropagation()}>
-            <h3 style={{ fontSize: '18px', fontWeight: '900', marginBottom: '16px' }}>Select Delivery Address</h3>
-            <form onSubmit={handleSaveAddress}>
-              <div style={{ display: 'flex', gap: '8px', marginBottom: '16px' }}>
-                {['Home', 'Work', 'Custom'].map(t => (
-                  <button
-                    key={t}
-                    type="button"
-                    onClick={() => { setAddressType(t); setAddressLabel(t); }}
-                    style={{ flex: 1, padding: '8px', borderRadius: '8px', border: addressType === t ? '2px solid #0C831F' : '1px solid #ddd', background: addressType === t ? '#f0fdf4' : '#fff', fontWeight: '800', fontSize: '13px', cursor: 'pointer' }}
-                  >
-                    {t}
-                  </button>
-                ))}
+      {/* Cart Drawer / Modal */}
+      {isCartOpen && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 flex justify-end">
+          <div className="bg-white w-full max-w-md h-full flex flex-col shadow-2xl animate-slide-left">
+            <div className="p-4 border-b flex items-center justify-between bg-[#F8CB46]">
+              <div className="flex items-center gap-2">
+                <ShoppingBag className="text-[#1C1C1C]" />
+                <h2 className="font-black text-[#1C1C1C] text-lg">My Cart ({itemCount} items)</h2>
               </div>
-              <div style={{ marginBottom: '16px' }}>
-                <label style={{ fontSize: '12px', fontWeight: '800', color: '#666', display: 'block', marginBottom: '4px' }}>Complete Address</label>
-                <textarea
-                  rows={3}
-                  value={addressText}
-                  onChange={e => setAddressText(e.target.value)}
-                  placeholder="House/Flat no., Street, Landmark, Pincode"
-                  required
-                  style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #ddd', fontFamily: 'inherit', resize: 'none', outline: 'none' }}
-                />
+              <button onClick={() => setIsCartOpen(false)} className="p-2 bg-black/10 hover:bg-black/20 rounded-full font-bold">✕</button>
+            </div>
+
+            <div className="p-4 flex-1 overflow-y-auto space-y-3">
+              <div className="bg-green-50 border border-green-200 rounded-xl p-3 flex items-center gap-2 text-xs font-bold text-[#0C831F]">
+                <span>⚡ Delivery in 10 minutes from Dark Store #402</span>
               </div>
-              <button type="submit" style={{ width: '100%', background: '#0C831F', color: '#fff', border: 'none', padding: '12px', borderRadius: '10px', fontWeight: '900', fontSize: '14px', cursor: 'pointer' }}>
-                Save & Proceed
+
+              {cart.map(item => (
+                <div key={item.id} className="flex items-center justify-between border-b pb-3">
+                  <div>
+                    <div className="font-bold text-sm text-[#1C1C1C]">{item.name}</div>
+                    <div className="text-xs text-gray-500">₹{item.price} each</div>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className="font-black text-sm">₹{item.price * item.quantity}</span>
+                    <div className="flex items-center bg-[#0C831F] text-white rounded-lg px-2 py-1">
+                      <button onClick={() => decrementQuantity(item.id)} className="px-1 font-bold">-</button>
+                      <span className="mx-2 text-xs font-black">{item.quantity}</span>
+                      <button onClick={() => incrementQuantity(item.id)} className="px-1 font-bold">+</button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+
+              <div className="bg-gray-50 p-4 rounded-xl space-y-2 mt-4 text-xs font-medium">
+                <div className="flex justify-between"><span>Item Total</span><span>₹{subtotal}</span></div>
+                <div className="flex justify-between"><span>Handling Charge</span><span>₹{handlingFee}</span></div>
+                <div className="flex justify-between"><span>Delivery Fee</span><span>{deliveryFee === 0 ? <span className="text-[#0C831F] font-bold">FREE</span> : `₹${deliveryFee}`}</span></div>
+                <div className="border-t pt-2 flex justify-between font-black text-sm text-[#1C1C1C]">
+                  <span>Grand Total</span>
+                  <span>₹{grandTotal}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="p-4 border-t bg-white">
+              <button
+                onClick={() => { setIsCartOpen(false); setIsCheckout(true); }}
+                className="w-full bg-[#0C831F] hover:bg-[#0a6e19] text-white py-3.5 rounded-xl font-black text-sm shadow-lg shadow-green-600/20 flex items-center justify-center gap-2"
+              >
+                <span>Proceed to Pay ₹{grandTotal}</span>
+                <ArrowRight size={18} />
               </button>
-            </form>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Checkout / Order Success Modal */}
+      {isCheckout && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 text-center space-y-4 shadow-2xl">
+            {orderPlaced ? (
+              <>
+                <div className="w-16 h-16 bg-[#0C831F]/10 text-[#0C831F] rounded-full flex items-center justify-center mx-auto">
+                  <Check size={32} />
+                </div>
+                <h2 className="text-xl font-black text-[#1C1C1C]">Order Placed Successfully! 🎉</h2>
+                <p className="text-xs text-gray-500">Your order ID is <span className="font-bold text-[#1C1C1C]">{orderPlaced.id}</span>. Our rider is picking up your items from the dark store.</p>
+                <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-800">
+                  <span className="font-bold">Delivery Handover PIN:</span> <span className="text-base font-black tracking-widest">{orderPlaced.handoverPin}</span>
+                </div>
+                <button
+                  onClick={() => { setOrderPlaced(null); setIsCheckout(false); }}
+                  className="w-full bg-[#0C831F] text-white py-3 rounded-xl font-black text-sm"
+                >
+                  Back to Store
+                </button>
+              </>
+            ) : (
+              <>
+                <h2 className="text-lg font-black text-[#1C1C1C]">Select Payment Mode</h2>
+                <div className="space-y-2 text-left">
+                  <label className="flex items-center gap-3 p-3 border rounded-xl cursor-pointer hover:bg-gray-50">
+                    <input type="radio" name="pay" defaultChecked className="accent-[#0C831F]" />
+                    <div>
+                      <div className="font-bold text-xs">UPI / Google Pay / PhonePe / Paytm</div>
+                      <div className="text-[10px] text-gray-500">Instant & Secure Online Payment</div>
+                    </div>
+                  </label>
+                  <label className="flex items-center gap-3 p-3 border rounded-xl cursor-pointer hover:bg-gray-50">
+                    <input type="radio" name="pay" className="accent-[#0C831F]" />
+                    <div>
+                      <div className="font-bold text-xs">Cash on Delivery (COD)</div>
+                      <div className="text-[10px] text-gray-500">Pay cash when delivery arrives</div>
+                    </div>
+                  </label>
+                </div>
+                <div className="flex gap-2 pt-2">
+                  <button onClick={() => setIsCheckout(false)} className="flex-1 bg-gray-100 py-3 rounded-xl font-bold text-xs">Cancel</button>
+                  <button onClick={handlePlaceOrder} className="flex-1 bg-[#0C831F] text-white py-3 rounded-xl font-black text-xs">Confirm Order</button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}
